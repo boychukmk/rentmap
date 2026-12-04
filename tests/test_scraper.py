@@ -48,7 +48,7 @@ def test_stops_scrolling_after_old_posts_and_wider_period_gets_more(page):
 
 def test_login_page_is_detected(page, tmp_path):
     f = tmp_path / "login.html"
-    f.write_text('<html><body><form><input name="pass" type="password"></form></body></html>')
+    f.write_text('<html><body><form><input name="pass" type="password"></form></body></html>', encoding="utf-8")
     with pytest.raises(LoginRequired):
         scrape_group(page, f.as_uri(), datetime.now(), sleep=lambda a, b: None)
 
@@ -65,7 +65,7 @@ def test_popups_are_closed_and_unexpected_pages_are_reported(page, tmp_path):
     f.write_text("""<html><body><div role="feed"><div role="article"><a href="https://www.facebook.com/groups/1/posts/77/">1m</a>
       <div data-ad-comet-preview="message">Na prenájom 1-izb byt, Lipová 5. 500 € s energiami.</div></div></div>
       <div role="dialog" id="d" style="position:fixed;inset:0;background:#fff"><div aria-label="Close" role="button" onclick="document.getElementById('d').remove()">x</div>
-      Turn on notifications?</div></body></html>""")
+      Turn on notifications?</div></body></html>""", encoding="utf-8")
     posts = scrape_group(page, f.as_uri(), datetime.now() - timedelta(hours=1), default_group="1", pause=(0.05, 0.1),
                          sleep=lambda a, b: page.wait_for_timeout(100), max_idle=1)
     assert [p.post_id for p in posts] == ["77"] and page.query_selector("#d") is None
@@ -81,7 +81,7 @@ def test_feed_is_switched_to_new_posts_and_order_is_checked(page, tmp_path):
     f = tmp_path / "sort.html"
     f.write_text("""<html><body><div role="button" id="b" onclick="m.hidden=false">Most relevant</div>
       <div id="m" hidden><div role="menuitem" onclick="b.textContent='New posts';m.hidden=true">New posts</div>
-      <div role="menuitem">Top posts</div></div></body></html>""")
+      <div role="menuitem">Top posts</div></div></body></html>""", encoding="utf-8")
     page.goto(f.as_uri())
     assert ensure_new_posts_sort(page, lambda *a, **k: None) == "switched"
     assert page.inner_text("#b") == "New posts"
