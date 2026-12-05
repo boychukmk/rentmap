@@ -335,6 +335,9 @@ $('logoutBtn').onclick = async () => {
   try { await api('POST', '/api/fb/logout'); await loadSettings(); toast('Session deleted'); } catch (e) { toast(e.message); }
 };
 
+$('reprocess').onclick = async () => {
+  try { await api('POST', '/api/reprocess', {}); poll(true); } catch (e) { notice('error', 'Could not start', e.message); }
+};
 async function startScrape(hours) {
   clearNotice();
   if (!settings.city) return openCity();
@@ -353,10 +356,10 @@ $('customGo').onclick = () => { const h = +$('customH').value; if (h > 0) startS
 $('stopBtn').onclick = () => api('POST', '/api/job/stop');
 
 function setBusy(busy) {
-  document.querySelectorAll('.periods button, #loginBtn, #loginBtn2, #loginBig').forEach(b => b.disabled = busy);
+  document.querySelectorAll('.periods button, #loginBtn, #loginBtn2, #loginBig, #reprocess').forEach(b => b.disabled = busy);
 }
 function report(j) {
-  const label = { scrape: 'Scan', login: 'Facebook login' }[j.kind] || 'Job';
+  const label = { scrape: 'Scan', login: 'Facebook login', reprocess: 'Re-reading' }[j.kind] || 'Job';
   if (j.status === 'error') {
     const msg = ([...j.events].reverse().find(e => e.level === 'error') || {}).msg || 'Something went wrong.';
     const acts = [];
@@ -366,6 +369,8 @@ function report(j) {
   } else if (j.kind === 'login') {
     if (j.stats.logged_in) notice('ok', 'Facebook connected', 'Now pick a period above to collect listings.');
     else notice('warn', 'Not logged in', 'The Facebook window was closed before the login finished. Press “Log in to Facebook” and try again.', [['Log in to Facebook', startLogin]]);
+  } else if (j.kind === 'reprocess' && j.status === 'done') {
+    notice('ok', 'Saved posts re-read', `${j.stats.added ?? 0} more rentals found, ${j.stats.updated ?? 0} listings improved.`);
   } else if (j.kind === 'scrape' && j.status === 'done') {
     const found = j.stats.found ?? 0;
     if (!found) notice('warn', 'No posts were found', 'Check that the group link is right and that you are a member, or try a longer period.', [['Open Settings', openSettingsDialog]]);
@@ -380,7 +385,7 @@ async function poll(reset) {
   if (j.status === 'idle') { setBusy(false); return; }
   if (j.id !== lastJobId) { lastJobId = j.id; jobNext = 0; $('joblog').innerHTML = ''; j = await api('GET', '/api/job?since=0'); }
   $('jobbox').hidden = false;
-  $('jobTitle').textContent = ({ scrape:'Scraping', login:'Facebook login' }[j.kind] || j.kind) + ' — ' +
+  $('jobTitle').textContent = ({ scrape:'Scraping', login:'Facebook login', reprocess:'Re-reading saved posts' }[j.kind] || j.kind) + ' — ' +
     ({ running:'running…', done:'done', error:'error', stopped:'stopped' }[j.status]);
   const log = $('joblog');
   for (const e of j.events) { const d = document.createElement('div'); d.className = e.level; d.textContent = `${e.t}  ${e.msg}`; log.appendChild(d); }

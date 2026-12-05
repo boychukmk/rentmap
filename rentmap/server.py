@@ -185,6 +185,16 @@ def create_app(port: int = 8000) -> FastAPI:
             raise HTTPException(409, str(e))
         return {"ok": True, "id": job.id}
 
+    @app.post("/api/reprocess")
+    def reprocess():
+        if not db.get_settings().get("city"):
+            raise HTTPException(400, "Choose your city first")
+        try:
+            job = manager.start("reprocess", pipeline.run_reprocess)
+        except Busy as e:
+            raise HTTPException(409, str(e))
+        return {"ok": True, "id": job.id}
+
     @app.post("/api/job/stop")
     def stop():
         return {"ok": manager.stop()}

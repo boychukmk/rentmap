@@ -135,14 +135,14 @@ def relocate_missing(settings: dict, geocoder, log=print, should_stop=lambda: Fa
     return n
 
 
-def reread_skipped(settings: dict, geocoder, log=print, fetch=None, should_stop=lambda: False, limit: int = 200) -> int:
+def reread_skipped(settings: dict, geocoder, log=print, fetch=None, should_stop=lambda: False, limit: int = 200, force: bool = False) -> int:
     """Posts that were not taken as rentals by an older parser are read again (offline) — nothing has to be scrolled
     again for a parser improvement to apply. → how many turned out to be rentals."""
     here = db.place_key(settings)
     with db.connect() as c:
         rows = c.execute("SELECT post_id, group_id, url, posted_at, text FROM seen_posts WHERE is_offer=0 AND text IS NOT NULL "
                          "AND COALESCE(ver,0) < ? AND group_id IN (SELECT fb_id FROM groups WHERE COALESCE(place,'')=?) LIMIT ?",
-                         (config.PARSER_VERSION, here, limit)).fetchall()
+                         (config.PARSER_VERSION + (1 if force else 0), here, limit)).fetchall()
     raw = []
     for r in rows:
         try:
@@ -156,6 +156,20 @@ def reread_skipped(settings: dict, geocoder, log=print, fetch=None, should_stop=
     if st["offers"]:
         log(f"Re-read {len(raw)} earlier skipped posts: {st['offers']} turned out to be rentals")
     return st["offers"]
+
+
+def run_reprocess(job: Job):
+    """Reads the already saved posts again — no Facebook, no scrolling. Useful after the parser got better."""
+    settings = db.get_settings()
+    if not settings.get("city"):
+        raise ScrapeError("Choose your city first")
+    geocoder = make_geocoder(settings, job.log)
+    job.log("Reading the saved posts again (no Facebook needed)")
+    again = reread_skipped(settings, geocoder, job.log, None, lambda: job.should_stop, limit=2000, force=True)
+    fixed = reparse_missing_prices(settings)
+    placed = relocate_missing(settings, geocoder, job.log, lambda: job.should_stop, limit=200)
+    job.stats.update(found=again, added=again, updated=fixed + placed)
+    job.log(f"Done: {again} earlier skipped posts turned out to be rentals, {placed} listings got a map pin, {fixed} got a price.")
 
 
 def run_login(job: Job):

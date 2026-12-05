@@ -119,3 +119,25 @@ def test_switching_city_hides_the_other_citys_listings_and_groups(c):
     _place(c, "Springfield", "us", 39.8, -89.6)
     assert [r["post_id"] for r in c.get("/api/listings").json()] == ["1"]
     assert [g["fb_id"] for g in c.get("/api/groups").json()] == ["111111111"]
+
+
+def test_reprocess_reads_saved_posts_without_facebook(c, monkeypatch):
+    import time
+    from rentmap import pipeline
+    _place(c, "Springfield", "fr", 48.8, 2.3)
+    c.post("/api/groups", json={"url": "111111111"})
+    db.mark_seen("p1", "old", False, "Здає кімнату 420 евро, студія біля метро", "https://www.facebook.com/groups/111111111/posts/p1/", "111111111", None)
+    with db.connect() as con:
+        con.execute("UPDATE seen_posts SET ver=0 WHERE post_id='p1'")
+
+    class Geo:
+        def locate(self, *a, **k):
+            return None
+    monkeypatch.setattr(pipeline, "make_geocoder", lambda *a, **k: Geo())
+    assert c.post("/api/reprocess", json={}).status_code == 200
+    for _ in range(50):
+        if c.get("/api/job").json()["status"] != "running":
+            break
+        time.sleep(0.1)
+    assert c.get("/api/job").json()["status"] == "done"
+    assert [l["post_id"] for l in c.get("/api/listings").json()] == ["p1"]
