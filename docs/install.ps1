@@ -1,4 +1,6 @@
-# rentmap installer for Windows.  Usage (PowerShell):  irm https://github.com/boychukmk/rentmap/releases/latest/download/install.ps1 | iex
+# rentmap installer for Windows.  Usage (PowerShell):
+#   powershell -ExecutionPolicy Bypass -c "irm https://github.com/boychukmk/rentmap/releases/latest/download/install.ps1 | iex"
+# "Bypass" applies to this one command only; your PowerShell security settings are not changed.
 # Installs "uv" (a small tool that brings its own Python) if missing, installs rentmap from GitHub with it,
 # puts a shortcut on your Desktop and starts the app. Nothing else on your system is touched.
 $ErrorActionPreference = 'Stop'
@@ -7,7 +9,7 @@ $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 Write-Host '== rentmap =='
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
   Write-Host 'Step 1/2: installing uv (a small Python manager, from astral.sh)...'
-  Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+  powershell -NoProfile -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex"
   $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
 }
 Write-Host 'Step 2/2: installing rentmap (about a minute the first time)...'

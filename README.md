@@ -27,7 +27,7 @@ Open the **[landing page](https://boychukmk.github.io/rentmap/#install)** and cl
 | Your system | Open | Paste and press Enter |
 |---|---|---|
 | **macOS** | Terminal (`⌘ Space` → “Terminal”) | `curl -fsSL https://github.com/boychukmk/rentmap/releases/latest/download/install.sh \| bash` |
-| **Windows** | PowerShell (`Win R` → `powershell`) | `irm https://github.com/boychukmk/rentmap/releases/latest/download/install.ps1 \| iex` |
+| **Windows** | PowerShell (`Win R` → `powershell`) | `powershell -ExecutionPolicy Bypass -c "irm https://github.com/boychukmk/rentmap/releases/latest/download/install.ps1 \| iex"` |
 | **Linux** | a terminal | `curl -fsSL https://github.com/boychukmk/rentmap/releases/latest/download/install.sh \| bash` |
 
 You do **not** need to install Python: the installer sets up [uv](https://docs.astral.sh/uv/), which brings its own. It installs rentmap from this repository, puts a **rentmap** icon on your Desktop, and opens **http://127.0.0.1:8000** in your browser (about a minute the first time). The scripts are short and readable: [`install.sh`](docs/install.sh), [`install.ps1`](docs/install.ps1).

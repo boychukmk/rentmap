@@ -224,7 +224,7 @@ Get-NetTCPConnection | Where State -eq Established</pre>
 var B="https://github.com/boychukmk/rentmap/releases/latest/download/";
 var OS={
  mac:{cmd:"curl -fsSL "+B+"install.sh | bash",steps:["Press <kbd>⌘</kbd> + <kbd>Space</kbd>, type <b>Terminal</b>, press Enter.","Paste the line (<kbd>⌘</kbd> + <kbd>V</kbd>) and press Enter.","Wait a minute — your browser opens with rentmap."]},
- win:{cmd:"irm "+B+"install.ps1 | iex",steps:["Press <kbd>Win</kbd> + <kbd>R</kbd>, type <b>powershell</b>, press Enter.","Paste the line (right-click or <kbd>Ctrl</kbd> + <kbd>V</kbd>) and press Enter.","Wait a minute — your browser opens with rentmap."]},
+ win:{cmd:"powershell -ExecutionPolicy Bypass -c \"irm "+B+"install.ps1 | iex\"",steps:["Press <kbd>Win</kbd> + <kbd>R</kbd>, type <b>powershell</b>, press Enter.","Paste the line (right-click or <kbd>Ctrl</kbd> + <kbd>V</kbd>) and press Enter.","Wait a minute — your browser opens with rentmap."]},
  lin:{cmd:"curl -fsSL "+B+"install.sh | bash",steps:["Open a terminal.","Paste the line and press Enter.","Wait a minute — your browser opens with rentmap."]}};
 var u=navigator.userAgent,cur=/Windows/.test(u)?"win":/Mac/.test(u)&&!/iPhone|iPad/.test(u)?"mac":/Linux|X11/.test(u)&&!/Android/.test(u)?"lin":"mac";
 function show(k){cur=k;document.getElementById("cmd").textContent=OS[k].cmd;
