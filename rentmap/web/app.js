@@ -240,8 +240,11 @@ async function loadSettings() { settings = await api('GET', '/api/settings'); ap
 async function saveSettings() {
   const body = { headless: $('s_headless').checked };
   FIELDS.forEach(k => { const v = $('s_' + k).value; if (k !== 'llm_api_key' || v) body[k] = v; });
+  const was = settings.city + '|' + settings.country_code;
   try { settings = await api('PUT', '/api/settings', body); } catch (e) { return toast('Error: ' + e.message); }
-  applySettingsToUi(); $('modal').hidden = true; toast('Saved'); render(false);
+  $('modal').hidden = true; toast('Saved');
+  if (settings.city + '|' + settings.country_code !== was) return cityChanged();
+  applySettingsToUi(); render(false);
 }
 
 async function loadGroups() {
@@ -278,11 +281,14 @@ function openCity() {
   $('cityMsg').textContent = ''; $('cityRes').innerHTML = ''; $('cityQ').value = '';
   $('cityModal').hidden = false; setTimeout(() => $('cityQ').focus(), 50);
 }
+async function cityChanged() {
+  await loadGroups(); await loadListings(false); applySettingsToUi();
+  if (settings.city_center) map.flyTo(settings.city_center, 12, { duration: .8 });
+}
 async function pickPlace(p) {
   try { settings = await api('POST', '/api/geo/select', p); }
   catch (e) { $('cityMsg').textContent = e.message; return; }
-  $('cityModal').hidden = true; applySettingsToUi(); render(false);
-  if (settings.city_center) map.flyTo(settings.city_center, 12, { duration: .8 });
+  $('cityModal').hidden = true; await cityChanged();
   toast('Showing ' + settings.city + ' — click the title to change');
 }
 const placeLabel = p => [p.state, p.country].filter(Boolean).join(', ');

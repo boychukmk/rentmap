@@ -98,3 +98,24 @@ def test_viewing_date_is_validated_stored_and_cleared(c):
     assert c.post("/api/listings/6", json={"viewing_at": "tomorrow"}).status_code == 400
     assert c.post("/api/listings/6", json={"status": "viewing"}).status_code == 200 and row()["status_at"]
     assert c.post("/api/listings/6", json={"viewing_at": ""}).status_code == 200 and row()["viewing_at"] is None
+
+
+def _place(c, city, cc, lat, lng):
+    assert c.post("/api/geo/select", json={"city": city, "country_code": cc, "lat": lat, "lng": lng}).status_code == 200
+
+
+def test_switching_city_hides_the_other_citys_listings_and_groups(c):
+    _place(c, "Springfield", "us", 39.8, -89.6)
+    c.post("/api/groups", json={"url": "111111111"})
+    c.post("/api/import", json={"p": "1", "g": "111111111", "addr": "Main St 1", "ll": [39.8, -89.6]})
+    assert len(c.get("/api/listings").json()) == 1 and len(c.get("/api/groups").json()) == 1
+
+    _place(c, "Paris", "fr", 48.85, 2.35)
+    assert c.get("/api/listings").json() == [] and c.get("/api/groups").json() == []
+    c.post("/api/groups", json={"url": "222222222"})
+    c.post("/api/import", json={"p": "2", "g": "222222222", "addr": "Rue 2", "ll": [48.85, 2.35]})
+    assert [r["post_id"] for r in c.get("/api/listings").json()] == ["2"]
+
+    _place(c, "Springfield", "us", 39.8, -89.6)
+    assert [r["post_id"] for r in c.get("/api/listings").json()] == ["1"]
+    assert [g["fb_id"] for g in c.get("/api/groups").json()] == ["111111111"]

@@ -54,7 +54,15 @@ EXTRA_LISTING_COLUMNS = {
     "viewing_at": "TEXT",
     "status_at": "TEXT",
     "total_partial": "INTEGER DEFAULT 0",
+    "place": "TEXT",
 }
+EXTRA_GROUP_COLUMNS = {"place": "TEXT"}
+
+
+def place_key(s: dict) -> str:
+    """Identifies the chosen city; listings and groups belong to the city they were collected for."""
+    city = (s.get("city") or "").strip().lower()
+    return f"{city}|{(s.get('country_code') or '').strip().lower()}" if city else ""
 
 STATUSES = {"new", "favorite", "contacted", "viewing", "viewed", "contract", "rejected", "taken"}
 VIEWING_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
@@ -82,6 +90,15 @@ def connect() -> sqlite3.Connection:
         for col, decl in EXTRA_LISTING_COLUMNS.items():
             if col not in have:
                 conn.execute(f"ALTER TABLE listings ADD COLUMN {col} {decl}")
+        have_g = {r["name"] for r in conn.execute("PRAGMA table_info(groups)")}
+        for col, decl in EXTRA_GROUP_COLUMNS.items():
+            if col not in have_g:
+                conn.execute(f"ALTER TABLE groups ADD COLUMN {col} {decl}")
+        cur = {r["key"]: json.loads(r["value"]) for r in conn.execute(
+            "SELECT key, value FROM settings WHERE key IN ('city','country_code')")}
+        if place_key(cur):
+            for t in ("listings", "groups"):
+                conn.execute(f"UPDATE {t} SET place=? WHERE place IS NULL", (place_key(cur),))
         conn.commit()
         _initialised.add(path)
     return conn
@@ -97,6 +114,14 @@ def get_settings() -> dict:
 
 
 def save_settings(patch: dict) -> dict:
+    if "city" in patch or "country_code" in patch:
+        before = get_settings()
+        after = {**before, **{k: patch[k] for k in ("city", "country_code") if k in patch}}
+        if place_key(after) != place_key(before):
+            owner = place_key(before) or place_key(after)
+            with connect() as c:
+                for t in ("listings", "groups"):
+                    c.execute(f"UPDATE {t} SET place=? WHERE place IS NULL", (owner,))
     with connect() as c:
         for k, v in patch.items():
             if k in config.DEFAULT_SETTINGS:
@@ -126,10 +151,12 @@ def upsert_listings(rows: list) -> tuple:
     """Inserts new listings and updates existing ones. The user's status and comment are never touched."""
     added = updated = 0
     ts = now()
+    here = place_key(get_settings())
     with connect() as c:
         for r in rows:
             d = {k: r.get(k) for k in _COLS}
             d["post_id"] = r["post_id"]
+            d["place"] = r.get("place") or here
             d["approx"] = int(bool(d["approx"]))
             d["ts"] = ts
             if c.execute("SELECT 1 FROM listings WHERE post_id=?", (d["post_id"],)).fetchone():
@@ -145,18 +172,19 @@ def upsert_listings(rows: list) -> tuple:
             else:
                 c.execute(
                     """INSERT INTO listings (post_id, group_id, url, address, type, total, currency, price_text,
-                       available_from, note, lat, lng, approx, raw_text, posted_at, source, photos, photos_more, total_partial, first_seen, updated_at)
+                       available_from, note, lat, lng, approx, raw_text, posted_at, source, photos, photos_more, total_partial, place, first_seen, updated_at)
                        VALUES (:post_id, :group_id, :url, :address, :type, :total, COALESCE(:currency, 'EUR'), :price_text,
-                       :available_from, :note, :lat, :lng, :approx, :raw_text, :posted_at, :source, :photos, COALESCE(:photos_more, 0), COALESCE(:total_partial, 0), :ts, :ts)""", d)
+                       :available_from, :note, :lat, :lng, :approx, :raw_text, :posted_at, :source, :photos, COALESCE(:photos_more, 0), COALESCE(:total_partial, 0), :place, :ts, :ts)""", d)
                 added += 1
     return added, updated
 
 
 def list_listings() -> list:
+    here = place_key(get_settings())
     with connect() as c:
         rows = [dict(r) for r in c.execute(
             "SELECT post_id,group_id,url,address,type,total,currency,price_text,available_from,note,lat,lng,"
-            "approx,status,status_at,viewing_at,comment,first_seen,updated_at,posted_at,source,photos,photos_more,total_partial FROM listings ORDER BY first_seen DESC")]
+            "approx,status,status_at,viewing_at,comment,first_seen,updated_at,posted_at,source,photos,photos_more,total_partial FROM listings WHERE COALESCE(place,'')=? ORDER BY first_seen DESC", (here,))]
     for r in rows:
         try:
             r["photos"] = json.loads(r["photos"]) if r["photos"] else []

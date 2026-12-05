@@ -1,7 +1,7 @@
 import re
 from urllib.parse import urlparse
 
-from .db import connect
+from .db import connect, get_settings, place_key
 
 _HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "mbasic.facebook.com", "fb.com", "www.fb.com"}
 
@@ -32,16 +32,16 @@ def parse_group(raw: str) -> tuple:
 
 
 def list_groups(only_enabled=False) -> list:
-    q = "SELECT * FROM groups" + (" WHERE enabled=1" if only_enabled else "") + " ORDER BY id"
+    q = "SELECT * FROM groups WHERE COALESCE(place,'')=?" + (" AND enabled=1" if only_enabled else "") + " ORDER BY id"
     with connect() as c:
-        return [dict(r) for r in c.execute(q)]
+        return [dict(r) for r in c.execute(q, (place_key(get_settings()),))]
 
 
 def add_group(raw_url: str, name: str = "") -> dict:
     gid, url = parse_group(raw_url)
     with connect() as c:
-        c.execute("INSERT INTO groups(fb_id,name,url) VALUES(?,?,?) ON CONFLICT(fb_id) DO NOTHING",
-                  (gid, name.strip(), url))
+        c.execute("INSERT INTO groups(fb_id,name,url,place) VALUES(?,?,?,?) ON CONFLICT(fb_id) DO UPDATE SET place=excluded.place",
+                  (gid, name.strip(), url, place_key(get_settings())))
         return dict(c.execute("SELECT * FROM groups WHERE fb_id=?", (gid,)).fetchone())
 
 

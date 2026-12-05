@@ -113,7 +113,7 @@ def run_scrape(job: Job, hours: float):
     settings = db.get_settings()
     groups = groups_mod.list_groups(only_enabled=True)
     if not groups:
-        raise ScrapeError("Add at least one group in Settings.")
+        raise ScrapeError(f"No Facebook groups for {settings['city']} yet. Add a group of this city in Settings.")
     cutoff = datetime.now() - timedelta(hours=hours)
     period = f"{hours:g}h"
     job.log(f"Collecting posts from the last {hours:g} h across {len(groups)} group(s)")
