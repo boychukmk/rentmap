@@ -64,3 +64,19 @@ def test_settings_roundtrip():
     db.save_settings({"city": "Košice", "unknown_key": 1})
     s = db.get_settings()
     assert s["city"] == "Košice" and "unknown_key" not in s
+
+
+def test_old_listings_far_from_the_chosen_city_are_not_shown_in_it():
+    from rentmap import config
+    import sqlite3
+    db._initialised.clear()
+    with db.connect() as c:
+        pass
+    db.save_settings({"city": "Springfield", "country_code": "us", "city_bbox": [39.7, 39.9, -89.8, -89.5]})
+    db._initialised.clear()
+    raw = sqlite3.connect(str(config.db_path()))
+    for pid, lat, lng in (("near", 39.8, -89.6), ("far", 48.1, 17.1)):
+        raw.execute("INSERT INTO listings(post_id,group_id,url,address,lat,lng,first_seen,updated_at,place) VALUES(?,?,?,?,?,?,'t','t',NULL)",
+                    (pid, "g", "u", "a", lat, lng))
+    raw.commit(); raw.close()
+    assert [r["post_id"] for r in db.list_listings()] == ["near"]

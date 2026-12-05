@@ -95,10 +95,17 @@ def connect() -> sqlite3.Connection:
             if col not in have_g:
                 conn.execute(f"ALTER TABLE groups ADD COLUMN {col} {decl}")
         cur = {r["key"]: json.loads(r["value"]) for r in conn.execute(
-            "SELECT key, value FROM settings WHERE key IN ('city','country_code')")}
+            "SELECT key, value FROM settings WHERE key IN ('city','country_code','city_bbox')")}
         if place_key(cur):
-            for t in ("listings", "groups"):
-                conn.execute(f"UPDATE {t} SET place=? WHERE place IS NULL", (place_key(cur),))
+            here = place_key(cur)
+            conn.execute("UPDATE groups SET place=? WHERE place IS NULL", (here,))
+            bb = cur.get("city_bbox")
+            if bb and len(bb) == 4:
+                s, n, w, e = (float(x) for x in bb)
+                outside = "lat IS NOT NULL AND NOT (lat BETWEEN ? AND ? AND lng BETWEEN ? AND ?)"
+                box = (s - .3, n + .3, w - .3, e + .3)
+                conn.execute(f"UPDATE listings SET place='elsewhere' WHERE (place IS NULL OR place=?) AND {outside}", (here, *box))
+            conn.execute("UPDATE listings SET place=? WHERE place IS NULL", (here,))
         conn.commit()
         _initialised.add(path)
     return conn
