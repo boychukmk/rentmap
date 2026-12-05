@@ -26,7 +26,6 @@
       </div>
       <div class="fbstate" id="fbRow"><span id="fbDot" class="dot"></span><span id="fbText">Facebook: …</span>
         <button id="loginBtn" class="link">Log in</button></div>
-      <button id="reprocess" class="link" title="Reads the posts that are already saved on this computer again with the current parser. No Facebook, no scrolling.">Re-read saved posts (no Facebook)</button>
       <div class="periods">
         <button data-h="24">24 h</button><button data-h="72">3 days</button>
         <button data-h="120">5 days</button>
@@ -120,6 +119,12 @@
         <label>Max posts per group <input id="s_max_posts_per_group" type="number" min="10" max="1000"></label>
       </div>
       <p class="hint warn">⚠ Use it for yourself only. Facebook's terms forbid automated data collection, and constant scraping can be flagged as a bot and get your account blocked. Check a few times a day for the last 24 h – 3 days, one city, your own groups — like a person would. Don't use it as a search service or for other people (for example as a realtor). At your own risk.</p>
+    </section>
+
+    <section>
+      <h3>Saved posts</h3>
+      <p class="hint">Read the posts that are already saved on this computer again with the current version of the parser. No Facebook, no scrolling. Useful after an update, or if a rental was missed.</p>
+      <div class="btnrow"><button id="reprocess">Re-read saved posts</button> <a href="/api/skipped" target="_blank" class="btnlink">View skipped posts</a></div>
     </section>
 
     <div class="btnrow end"><a href="/api/export.json" class="btnlink">⬇ Export JSON</a><button id="saveSettings" class="primary">Save</button></div>

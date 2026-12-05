@@ -336,6 +336,7 @@ $('logoutBtn').onclick = async () => {
 };
 
 $('reprocess').onclick = async () => {
+  $('modal').hidden = true;
   try { await api('POST', '/api/reprocess', {}); poll(true); } catch (e) { notice('error', 'Could not start', e.message); }
 };
 async function startScrape(hours) {

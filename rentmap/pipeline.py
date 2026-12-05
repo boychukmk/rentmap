@@ -27,7 +27,7 @@ def make_geocoder(settings: dict, log=print) -> Geocoder:
     return g
 
 
-def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetch=None, should_stop=lambda: False) -> dict:
+def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetch=None, should_stop=lambda: False, recheck: bool = False) -> dict:
     st = dict(offers=0, skipped=0, unchanged=0, added=0, updated=0)
     added = updated = 0
     jobs, pool, skipped_examples = [], ThreadPoolExecutor(max_workers=6), []
@@ -42,7 +42,7 @@ def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetc
             log(f"  processed {i}/{total}")
         if not rp.text:
             continue
-        if db.seen_hash(rp.post_id) == rp.text_hash:
+        if not recheck and db.seen_hash(rp.post_id) == rp.text_hash:
             st["unchanged"] += 1
             continue
         parsed = parse(rp.text, settings)
@@ -152,7 +152,7 @@ def reread_skipped(settings: dict, geocoder, log=print, fetch=None, should_stop=
         raw.append(RawPost(r["post_id"], r["group_id"], r["url"], r["text"], when))
     if not raw:
         return 0
-    st = process_posts(raw, settings, geocoder, lambda *a, **k: None, None, should_stop)
+    st = process_posts(raw, settings, geocoder, lambda *a, **k: None, None, should_stop, recheck=True)
     if st["offers"]:
         log(f"Re-read {len(raw)} earlier skipped posts: {st['offers']} turned out to be rentals")
     return st["offers"]
