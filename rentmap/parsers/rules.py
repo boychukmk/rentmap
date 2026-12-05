@@ -368,9 +368,20 @@ def place_hints(text: str, lex: Lexicon, limit: int = 3) -> list:
     return [h[0] for h in out[:limit]]
 
 
+PERSON = r"(?:жінк\w*|дівчин\w*|хлопц\w*|чолов\w*|людин\w*|сусід\w*|студент\w*|женщин\w*|девушк\w*|парн\w*|мужчин\w*|человек\w*|соседк\w*|соседа|femme|fille|garcon|personne)"
+ROOMMATE_OFFER = re.compile(rf"\b{PERSON}\b[^.!?\n]{{0,60}}\b(?:п.дселен\w*|подселен\w*|colocataire|colocation)|\b(?:п.дселен\w*|подселен\w*)\b[^.!?\n]{{0,30}}\b{PERSON}\b|\b(?:п.дселю|подселю)\b")
+FREE_UNIT = re.compile(r"\b(?:в.льн\w+|свободн\w+|є|есть)\s+(?:\w+\s+)?(?:к.мнат\w*|комнат\w*|студ.\w*|квартир\w*|житл\w*|жиль\w*|chambre\w*|studio\w*)")
+FLAT_NOUN = re.compile(r"\b(?:квартир\w*|к.мнат\w*|комнат\w*|студ.\w*|будинок|будинк\w*|дом\b|appartement\w*|chambre\w*|studio\w*|logement\w*|maison)")
+
+
 def is_offer(text: str, lex: Lexicon) -> bool:
     n = fold(text)
     head = n[:220]
+    if ROOMMATE_OFFER.search(n):
+        return True
+    _p, _c, _pt, _ = parse_price(text, lex)
+    if _pt is not None and FREE_UNIT.search(head + " " + n[:600]) and not lex.seek.search(head[:60]):
+        return True
     sk, of = lex.seek.search(head), lex.offer.search(head)
     if sk and (not of or sk.start() < of.start()):
         return False
@@ -381,7 +392,7 @@ def is_offer(text: str, lex: Lexicon) -> bool:
                     or (lex.alias_re and lex.alias_re.search(n)))
     if not lex.rent.search(n):
         return ptext is not None and has_unit
-    return ptext is not None or has_unit
+    return ptext is not None or has_unit or bool(FLAT_NOUN.search(n))
 
 
 def parse_post(text: str, city: str = "", country: str = "", languages: str = "auto", lex: Lexicon = None):
