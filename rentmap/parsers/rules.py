@@ -342,6 +342,7 @@ MIDCAP = re.compile(r"(?<![\n:•📍])(?<=[a-zа-яіїєґ,.)])[ \t]+([^\W\d_a
 
 def place_hints(text: str, lex: Lexicon, limit: int = 3) -> list:
     """Names of towns or areas mentioned in the text, for posts that give no street. Best guesses, most likely first."""
+    text = re.sub(r"(\w)\s+-(?=\w)", r"\1-", text)
     out = []
 
     def add(raw):
@@ -390,7 +391,7 @@ def parse_post(text: str, city: str = "", country: str = "", languages: str = "a
         return None
     total, currency, ptext, partial = parse_price(text, lex)
     address, district = parse_address(text, lex, city)
-    hints = [] if (address or district) else place_hints(text, lex)
+    hints = place_hints(text, lex)
     cur = currency or lex.currencies[0]
     return {
         "address": address, "district": district, "type": parse_type(text, lex), "total": total,

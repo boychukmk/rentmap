@@ -57,6 +57,7 @@ EXTRA_LISTING_COLUMNS = {
     "place": "TEXT",
 }
 EXTRA_GROUP_COLUMNS = {"place": "TEXT"}
+EXTRA_SEEN_COLUMNS = {"text": "TEXT", "url": "TEXT", "group_id": "TEXT", "posted_at": "TEXT", "ver": "INTEGER"}
 
 
 def place_key(s: dict) -> str:
@@ -94,6 +95,10 @@ def connect() -> sqlite3.Connection:
         for col, decl in EXTRA_GROUP_COLUMNS.items():
             if col not in have_g:
                 conn.execute(f"ALTER TABLE groups ADD COLUMN {col} {decl}")
+        have_s = {r["name"] for r in conn.execute("PRAGMA table_info(seen_posts)")}
+        for col, decl in EXTRA_SEEN_COLUMNS.items():
+            if col not in have_s:
+                conn.execute(f"ALTER TABLE seen_posts ADD COLUMN {col} {decl}")
         cur = {r["key"]: json.loads(r["value"]) for r in conn.execute(
             "SELECT key, value FROM settings WHERE key IN ('city','country_code','city_bbox')")}
         if place_key(cur):
@@ -226,12 +231,25 @@ def seen_hash(post_id: str):
     return r["text_hash"] if r else None
 
 
-def mark_seen(post_id: str, text_hash: str, is_offer: bool):
+def mark_seen(post_id: str, text_hash: str, is_offer: bool, text=None, url=None, group_id=None, posted_at=None):
+    """Remembers a post. The text of posts that were NOT taken as rentals is kept, so they can be reviewed and
+    read again when the parser gets better."""
+    keep = None if is_offer else (text or "")[:3000] or None
     with connect() as c:
-        c.execute("INSERT INTO seen_posts(post_id,text_hash,is_offer,seen_at) VALUES(?,?,?,?) "
-                  "ON CONFLICT(post_id) DO UPDATE SET text_hash=excluded.text_hash, "
-                  "is_offer=excluded.is_offer, seen_at=excluded.seen_at",
-                  (post_id, text_hash, int(is_offer), now()))
+        c.execute("INSERT INTO seen_posts(post_id,text_hash,is_offer,seen_at,text,url,group_id,posted_at,ver) VALUES(?,?,?,?,?,?,?,?,?) "
+                  "ON CONFLICT(post_id) DO UPDATE SET text_hash=excluded.text_hash, is_offer=excluded.is_offer, "
+                  "seen_at=excluded.seen_at, text=excluded.text, url=excluded.url, group_id=excluded.group_id, "
+                  "posted_at=excluded.posted_at, ver=excluded.ver",
+                  (post_id, text_hash, int(is_offer), now(), keep, url if keep else None, group_id if keep else None,
+                   posted_at if keep else None, config.PARSER_VERSION))
+
+
+def skipped_posts(limit: int = 300) -> list:
+    here = place_key(get_settings())
+    with connect() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT post_id, group_id, url, posted_at, seen_at, text FROM seen_posts WHERE is_offer=0 AND text IS NOT NULL "
+            "AND group_id IN (SELECT fb_id FROM groups WHERE COALESCE(place,'')=?) ORDER BY seen_at DESC LIMIT ?", (here, limit))]
 
 
 def start_run(period: str) -> int:

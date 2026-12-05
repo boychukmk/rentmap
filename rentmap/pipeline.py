@@ -2,7 +2,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from . import db, groups as groups_mod
+from . import config, db, groups as groups_mod
 from .geocode import Geocoder
 from .jobs import Job
 from . import photos as photos_mod
@@ -46,7 +46,8 @@ def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetc
             st["unchanged"] += 1
             continue
         parsed = parse(rp.text, settings)
-        db.mark_seen(rp.post_id, rp.text_hash, parsed is not None)
+        db.mark_seen(rp.post_id, rp.text_hash, parsed is not None, rp.text, rp.url, rp.group_id,
+                     rp.posted_at.isoformat(timespec="minutes") if rp.posted_at else None)
         if parsed is None:
             st["skipped"] += 1
             if len(skipped_examples) < 5:
@@ -134,6 +135,29 @@ def relocate_missing(settings: dict, geocoder, log=print, should_stop=lambda: Fa
     return n
 
 
+def reread_skipped(settings: dict, geocoder, log=print, fetch=None, should_stop=lambda: False, limit: int = 200) -> int:
+    """Posts that were not taken as rentals by an older parser are read again (offline) — nothing has to be scrolled
+    again for a parser improvement to apply. → how many turned out to be rentals."""
+    here = db.place_key(settings)
+    with db.connect() as c:
+        rows = c.execute("SELECT post_id, group_id, url, posted_at, text FROM seen_posts WHERE is_offer=0 AND text IS NOT NULL "
+                         "AND COALESCE(ver,0) < ? AND group_id IN (SELECT fb_id FROM groups WHERE COALESCE(place,'')=?) LIMIT ?",
+                         (config.PARSER_VERSION, here, limit)).fetchall()
+    raw = []
+    for r in rows:
+        try:
+            when = datetime.fromisoformat(r["posted_at"]) if r["posted_at"] else None
+        except ValueError:
+            when = None
+        raw.append(RawPost(r["post_id"], r["group_id"], r["url"], r["text"], when))
+    if not raw:
+        return 0
+    st = process_posts(raw, settings, geocoder, lambda *a, **k: None, None, should_stop)
+    if st["offers"]:
+        log(f"Re-read {len(raw)} earlier skipped posts: {st['offers']} turned out to be rentals")
+    return st["offers"]
+
+
 def run_login(job: Job):
     settings = db.get_settings()
     ok = browser.login(settings, job.log, lambda: job.should_stop)
@@ -152,6 +176,7 @@ def run_scrape(job: Job, hours: float):
     period = f"{hours:g}h"
     job.log(f"Collecting posts from the last {hours:g} h across {len(groups)} group(s)")
     geocoder = make_geocoder(settings, job.log)
+    reread_skipped(settings, geocoder, job.log, None, lambda: job.should_stop)
     relocate_missing(settings, geocoder, job.log, lambda: job.should_stop)
     run_id = db.start_run(period)
     tot = dict(found=0, added=0, updated=0, skipped=0)

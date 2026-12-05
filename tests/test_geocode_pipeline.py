@@ -104,3 +104,21 @@ def test_saved_listings_without_a_pin_get_one_later():
     with db.connect() as c:
         r = dict(c.execute("SELECT lat, address FROM listings WHERE post_id='5'").fetchone())
     assert r == {"lat": 48.8, "address": "Версаль"}
+
+
+def test_skipped_posts_are_kept_and_read_again_by_a_newer_parser(monkeypatch):
+    from rentmap import config
+    monkeypatch.setattr(config, "PARSER_VERSION", 1)
+    db.save_settings({"city": "Springfield", "country_code": "fr"})
+    groups_mod.add_group("https://www.facebook.com/groups/g1/")
+    text = "Здам кімнату у центрі, 420 евро, поруч метро"
+    db.mark_seen("p1", "old", False, text, "https://www.facebook.com/groups/g1/posts/p1/", "g1", None)
+    assert [p["text"] for p in db.skipped_posts()] == [text]
+
+    monkeypatch.setattr(config, "PARSER_VERSION", 2)
+
+    class Geo:
+        def locate(self, address, district, hints=()):
+            return None
+    assert pipeline.reread_skipped(db.get_settings(), Geo()) == 1
+    assert [l["post_id"] for l in db.list_listings()] == ["p1"] and db.skipped_posts() == []

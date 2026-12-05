@@ -59,6 +59,10 @@ def create_app(port: int = 8000) -> FastAPI:
         return Response(json.dumps(db.list_listings(), ensure_ascii=False, indent=1), media_type="application/json",
                         headers={"Content-Disposition": 'attachment; filename="rentmap-export.json"'})
 
+    @app.get("/api/skipped")
+    def skipped():
+        return db.skipped_posts()
+
     @app.get("/api/groups")
     def groups():
         return groups_mod.list_groups()

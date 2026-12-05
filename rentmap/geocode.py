@@ -79,7 +79,11 @@ class Geocoder:
                 has_no = bool((res.get("address") or {}).get("house_number"))
                 approx = approx_by_construction or not has_no
                 return float(res["lat"]), float(res["lon"]), approx
+        tries = []
         for h in list(hints)[:3]:
+            tries.append(h)
+            tries += [part for part in h.split("-") if "-" in h and len(part) >= 4]
+        for h in tries:
             try:
                 res = self._search(h, wide=True)
             except httpx.HTTPError:
