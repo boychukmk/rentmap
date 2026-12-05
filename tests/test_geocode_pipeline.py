@@ -40,7 +40,7 @@ def test_network_error_returns_none():
 
 
 class FakeGeo:
-    def locate(self, address, district):
+    def locate(self, address, district, hints=()):
         return (48.1, 17.1, False) if address else None
 
 
@@ -76,3 +76,16 @@ def test_old_listings_without_a_price_get_one_from_their_saved_text():
     row = [r for r in db.list_listings() if r["post_id"] == "42"][0]
     assert row["total"] == 18000 and row["total_partial"] == 1
     assert reparse_missing_prices() == 0
+
+
+def test_place_hint_is_searched_in_the_wider_area_when_there_is_no_street():
+    seen = []
+
+    def handler(req):
+        seen.append(dict(req.url.params))
+        return httpx.Response(200, json=[{"lat": "48.9", "lon": "2.5", "address": {}}])
+    g = Geocoder("Springfield", "fr", bbox=[48.8, 48.9, 2.2, 2.5], client=httpx.Client(transport=httpx.MockTransport(handler)), min_interval=0)
+    lat, lng, approx, label = g.locate(None, None, ["Versailles"])
+    assert (lat, approx, label) == (48.9, True, "Versailles")
+    w, n, e, s = (float(x) for x in seen[0]["viewbox"].split(","))
+    assert w < 2.2 and e > 2.5 and s < 48.8 and n > 48.9      # wider than the city itself

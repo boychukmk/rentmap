@@ -30,7 +30,7 @@ def make_geocoder(settings: dict, log=print) -> Geocoder:
 def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetch=None, should_stop=lambda: False) -> dict:
     st = dict(offers=0, skipped=0, unchanged=0, added=0, updated=0)
     added = updated = 0
-    jobs, pool = [], ThreadPoolExecutor(max_workers=6)
+    jobs, pool, skipped_examples = [], ThreadPoolExecutor(max_workers=6), []
     total = len(raw)
     if total:
         log(f"  reading {total} posts (addresses, photos)")
@@ -49,17 +49,21 @@ def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetc
         db.mark_seen(rp.post_id, rp.text_hash, parsed is not None)
         if parsed is None:
             st["skipped"] += 1
+            if len(skipped_examples) < 5:
+                skipped_examples.append(" ".join(rp.text.split())[:90])
             continue
         st["offers"] += 1
         lat = lng = None
         approx = 1
-        if parsed.get("address") or parsed.get("district"):
-            if (loc := geocoder.locate(parsed.get("address"), parsed.get("district"))):
+        located_as = None
+        if parsed.get("address") or parsed.get("district") or parsed.get("place_hints"):
+            if (loc := geocoder.locate(parsed.get("address"), parsed.get("district"), parsed.get("place_hints") or ())):
                 lat, lng, approx = loc[0], loc[1], int(loc[2])
+                located_as = loc[3] if len(loc) > 3 else None
         a, u = db.upsert_listings([{
             "photos": None, "photos_more": rp.photos_more or None,
             "post_id": rp.post_id, "group_id": rp.group_id, "url": rp.url,
-            "address": parsed.get("address") or parsed.get("district") or NO_ADDRESS,
+            "address": parsed.get("address") or parsed.get("district") or located_as or NO_ADDRESS,
             "type": parsed.get("type"), "total": parsed.get("total"), "currency": parsed.get("currency"),
             "price_text": parsed.get("price_text"), "total_partial": int(bool(parsed.get("price_partial"))), "available_from": parsed.get("available_from"),
             "note": parsed.get("note"), "lat": lat, "lng": lng, "approx": approx,
@@ -80,6 +84,8 @@ def process_posts(raw: list, settings: dict, geocoder: Geocoder, log=print, fetc
                 c.execute("UPDATE listings SET photos=? WHERE post_id=?", (json.dumps(names), pid))
     pool.shutdown(wait=True)
     st["added"], st["updated"] = added, updated
+    for ex in skipped_examples:
+        log(f"  not a rental, e.g.: {ex}")
     return st
 
 

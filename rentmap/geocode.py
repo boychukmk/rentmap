@@ -11,6 +11,7 @@ from . import db
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "rentmap-opensource/0.1 (self-hosted rental map)"
+WIDEN = 0.5          # degrees around the city that still count as "the area" (suburbs, nearby towns)
 _HOUSE_NO = re.compile(r"\s+\d{1,3}[A-Za-z]?(?:/\d{1,3}[A-Za-z]?)?\s*(?=,|$)")
 
 
@@ -20,8 +21,8 @@ class Geocoder:
         self.client = client or httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT})
         self.min_interval, self._last = min_interval, 0.0
 
-    def _search(self, query: str, extra: dict = None):
-        key = query + ("|bb" if self.bbox and not extra else "")
+    def _search(self, query: str, extra: dict = None, wide: bool = False):
+        key = query + ("|wide" if wide and self.bbox else "|bb" if self.bbox and not extra else "")
         with db.connect() as c:
             row = c.execute("SELECT result FROM geocode_cache WHERE query=?", (key,)).fetchone()
         if row:
@@ -34,6 +35,8 @@ class Geocoder:
             params["countrycodes"] = self.country
         if self.bbox and not extra:
             s, n, w, e = self.bbox
+            if wide:
+                s, n, w, e = s - WIDEN, n + WIDEN, w - WIDEN * 1.4, e + WIDEN * 1.4
             params.update(viewbox=f"{w},{n},{e},{s}", bounded=1)
         r = self.client.get(NOMINATIM, params=params)
         self._last = time.monotonic()
@@ -54,7 +57,7 @@ class Geocoder:
         self.bbox = bb
         return center, bb
 
-    def locate(self, address: str, district: str = None):
+    def locate(self, address: str, district: str = None, hints=()):
         cands = []
         if address:
             cands.append((f"{address}, {self.city}", False))
@@ -76,6 +79,13 @@ class Geocoder:
                 has_no = bool((res.get("address") or {}).get("house_number"))
                 approx = approx_by_construction or not has_no
                 return float(res["lat"]), float(res["lon"]), approx
+        for h in list(hints)[:3]:
+            try:
+                res = self._search(h, wide=True)
+            except httpx.HTTPError:
+                return None
+            if res:
+                return float(res["lat"]), float(res["lon"]), True, h
         return None
 
 

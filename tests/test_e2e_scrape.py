@@ -13,7 +13,7 @@ HTML = (Path(__file__).parent / "fixtures" / "group_feed.html").read_text(encodi
 
 
 class FakeGeo:
-    def locate(self, address, district):
+    def locate(self, address, district, hints=()):
         return (48.14, 17.11, False) if address else None
 
 

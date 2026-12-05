@@ -333,6 +333,40 @@ def parse_address(text: str, lex: Lexicon, city: str):
     return ", ".join(x for x in (street, district) if x) or None, district
 
 
+PLACE_PREP = re.compile(r"(?:^|[\s,.(])(?:в|во|у|на|біля|около|возле|рядом с|поруч з|район|р-н|м\.|in|à|a|au|aux|près de|pres de|near|nearby|sur)\s+(?P<n>[^\W\d_][\w'’\-]*(?:\s+[^\W\d_][\w'’\-]*)?)", re.I)
+ALLCAPS = re.compile(r"\b[^\W\d_a-zа-яіїєґ][^\W\d_a-zа-яіїєґ\-]{3,}\b")
+
+
+MIDCAP = re.compile(r"(?<![\n:•📍])(?<=[a-zа-яіїєґ,.)])[ \t]+([^\W\d_a-zа-яіїєґ][^\W\d_]{2,}(?:-[^\W\d_]+)*)(?=[\s,.;!)]|$)")
+
+
+def place_hints(text: str, lex: Lexicon, limit: int = 3) -> list:
+    """Names of towns or areas mentioned in the text, for posts that give no street. Best guesses, most likely first."""
+    out = []
+
+    def add(raw):
+        name = raw.strip(" .,-–()")
+        words = [w for w in name.split() if _cap(w) or w.isupper()]
+        name = " ".join(words[:2])
+        f = fold(name)
+        if len(name) < 4 or f in lex.stop or lex.rent.search(f) or lex.offer.search(f) or lex.seek.search(f) \
+                or lex.sale.search(f) or lex.studio.search(f) or f in (h[1] for h in out):
+            return
+        out.append((name, f))
+
+    for m in PLACE_PREP.finditer(text):
+        n = m["n"]
+        if _cap(n):
+            add(n)
+    caps = [m.group(0) for m in ALLCAPS.finditer(text)]
+    for w in sorted(caps, key=lambda w: "-" not in w):
+        add(w.title())
+    for m in MIDCAP.finditer(text):
+        if len(m.group(1)) >= 5:
+            add(m.group(1))
+    return [h[0] for h in out[:limit]]
+
+
 def is_offer(text: str, lex: Lexicon) -> bool:
     n = fold(text)
     head = n[:220]
@@ -341,11 +375,12 @@ def is_offer(text: str, lex: Lexicon) -> bool:
         return False
     if lex.sale.search(n) and not lex.rent.search(n):
         return False
-    if not lex.rent.search(n):
-        return False
     _, _, ptext, _ = parse_price(text, lex)
-    return ptext is not None or bool(_rooms_re(lex).search(n) or lex.studio.search(n) or ROOM_PLUS.search(n)
-                                     or (lex.alias_re and lex.alias_re.search(n)))
+    has_unit = bool(_rooms_re(lex).search(n) or lex.studio.search(n) or ROOM_PLUS.search(n)
+                    or (lex.alias_re and lex.alias_re.search(n)))
+    if not lex.rent.search(n):
+        return ptext is not None and has_unit
+    return ptext is not None or has_unit
 
 
 def parse_post(text: str, city: str = "", country: str = "", languages: str = "auto", lex: Lexicon = None):
@@ -355,9 +390,11 @@ def parse_post(text: str, city: str = "", country: str = "", languages: str = "a
         return None
     total, currency, ptext, partial = parse_price(text, lex)
     address, district = parse_address(text, lex, city)
+    hints = [] if (address or district) else place_hints(text, lex)
     cur = currency or lex.currencies[0]
     return {
         "address": address, "district": district, "type": parse_type(text, lex), "total": total,
         "currency": cur, "price_text": ptext, "price_partial": partial,
         "available_from": parse_available(text, lex), "note": parse_note(text, lex, cur),
+        "place_hints": hints,
     }

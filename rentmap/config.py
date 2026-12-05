@@ -17,7 +17,7 @@ def profile_dir() -> Path:
     return home() / "browser-profile"
 
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 
 DEFAULT_SETTINGS = {
     "city": "",
