@@ -106,6 +106,34 @@ def reparse_missing_prices(settings: dict = None) -> int:
     return n
 
 
+def relocate_missing(settings: dict, geocoder, log=print, should_stop=lambda: False, limit: int = 60) -> int:
+    """Stored listings that never got a map pin are read again from their saved text, so that better address
+    handling also reaches old listings. → how many were placed."""
+    here = db.place_key(settings)
+    with db.connect() as c:
+        rows = c.execute("SELECT post_id, raw_text FROM listings WHERE lat IS NULL AND raw_text IS NOT NULL AND raw_text != '' "
+                         "AND COALESCE(place,'')=? LIMIT ?", (here, limit)).fetchall()
+    n = 0
+    for r in rows:
+        if should_stop():
+            break
+        try:
+            p = parse(r["raw_text"], settings)
+            loc = geocoder.locate(p.get("address"), p.get("district"), p.get("place_hints") or ()) if p else None
+        except Exception:
+            continue
+        if not loc:
+            continue
+        label = loc[3] if len(loc) > 3 else None
+        with db.connect() as c:
+            c.execute("UPDATE listings SET lat=?, lng=?, approx=?, address=CASE WHEN address=? THEN COALESCE(?, address) ELSE address END "
+                      "WHERE post_id=?", (loc[0], loc[1], int(loc[2]), NO_ADDRESS, label, r["post_id"]))
+        n += 1
+    if rows:
+        log(f"Placed {n} of {len(rows)} saved listings that had no pin on the map")
+    return n
+
+
 def run_login(job: Job):
     settings = db.get_settings()
     ok = browser.login(settings, job.log, lambda: job.should_stop)
@@ -124,6 +152,7 @@ def run_scrape(job: Job, hours: float):
     period = f"{hours:g}h"
     job.log(f"Collecting posts from the last {hours:g} h across {len(groups)} group(s)")
     geocoder = make_geocoder(settings, job.log)
+    relocate_missing(settings, geocoder, job.log, lambda: job.should_stop)
     run_id = db.start_run(period)
     tot = dict(found=0, added=0, updated=0, skipped=0)
     status, err = "done", None

@@ -89,3 +89,18 @@ def test_place_hint_is_searched_in_the_wider_area_when_there_is_no_street():
     assert (lat, approx, label) == (48.9, True, "Versailles")
     w, n, e, s = (float(x) for x in seen[0]["viewbox"].split(","))
     assert w < 2.2 and e > 2.5 and s < 48.8 and n > 48.9      # wider than the city itself
+
+
+def test_saved_listings_without_a_pin_get_one_later():
+    db.save_settings({"city": "Springfield", "country_code": "fr"})
+    db.upsert_listings([{"post_id": "5", "group_id": "g", "url": "u", "address": pipeline.NO_ADDRESS, "source": "facebook",
+                         "raw_text": "Здам студію 33 м² кухня окремо, нові меблі, 1090 € + 2 застави, контракт та каф. Версаль", "lat": None, "lng": None}])
+
+    class Geo:
+        def locate(self, address, district, hints=()):
+            return (48.8, 2.13, True, hints[0]) if hints else None
+    assert pipeline.relocate_missing(db.get_settings(), Geo()) == 1
+    row = db.list_listings()
+    with db.connect() as c:
+        r = dict(c.execute("SELECT lat, address FROM listings WHERE post_id='5'").fetchone())
+    assert r == {"lat": 48.8, "address": "Версаль"}
