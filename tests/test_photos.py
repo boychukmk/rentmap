@@ -25,6 +25,8 @@ def test_save_downloads_only_allowed_hosts_and_image_types(tmp_path):
 
 def test_photos_flow_into_the_listing_and_are_served():
     db.save_settings({"city": "Springfield", "country_code": "sk"})
+    from rentmap import groups as groups_mod
+    groups_mod.add_group("https://www.facebook.com/groups/g1/")
     g = Geocoder("Springfield", "sk", client=None, min_interval=0)
     g.locate = lambda *a, **k: (48.1, 17.1, False)
     rp = RawPost("900", "g1", "https://www.facebook.com/groups/g1/posts/900/", "Na prenájom 2-izb byt, Lipová 5. 700 € vrátane energií. Ihneď.",

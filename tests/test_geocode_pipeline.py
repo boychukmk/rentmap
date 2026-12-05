@@ -3,7 +3,7 @@ from datetime import datetime
 
 import httpx
 
-from rentmap import db, pipeline
+from rentmap import db, groups as groups_mod, pipeline
 from rentmap.geocode import Geocoder
 from rentmap.scraper.extract import RawPost
 
@@ -50,6 +50,7 @@ def raw(pid, text):
 
 def test_process_posts_end_to_end():
     db.save_settings({"city": "Springfield", "country_code": "sk"})
+    groups_mod.add_group("https://www.facebook.com/groups/g1/")
     s = db.get_settings()
     posts = [
         raw("1", "Na prenájom 2-izb byt, Centrum, Lipová 5. 850 € vrátane energií. Ihneď."),

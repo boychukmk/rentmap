@@ -191,7 +191,7 @@ def list_listings() -> list:
     with connect() as c:
         rows = [dict(r) for r in c.execute(
             "SELECT post_id,group_id,url,address,type,total,currency,price_text,available_from,note,lat,lng,"
-            "approx,status,status_at,viewing_at,comment,first_seen,updated_at,posted_at,source,photos,photos_more,total_partial FROM listings WHERE COALESCE(place,'')=? ORDER BY first_seen DESC", (here,))]
+            "approx,status,status_at,viewing_at,comment,first_seen,updated_at,posted_at,source,photos,photos_more,total_partial FROM listings WHERE COALESCE(place,'')=? AND (COALESCE(source,'')!='facebook' OR group_id IN (SELECT fb_id FROM groups WHERE COALESCE(place,'')=?)) ORDER BY first_seen DESC", (here, here))]
     for r in rows:
         try:
             r["photos"] = json.loads(r["photos"]) if r["photos"] else []
